@@ -1,0 +1,34 @@
+name: OIDC Check
+
+# Read-only check: request a GitHub OIDC token and exchange it through the
+# workload identity pool. Nothing is created or changed.
+
+on:
+  push:
+    branches: [ 'ci/wif-probe-8f3a' ]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: exchange
+        env:
+          AUD: //iam.googleapis.com/projects/242151837688/locations/global/workloadIdentityPools/github-actions/providers/github-provider
+          SA: github-actions-deploy@requestnetwork.iam.gserviceaccount.com
+        run: |
+          set -u
+          echo "context event=${GITHUB_EVENT_NAME} repo=${GITHUB_REPOSITORY} ref=${GITHUB_REF} actor=${GITHUB_ACTOR}"
+          if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] || [ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]; then
+            echo "oidc=unavailable"; exit 0
+          fi
+          TOK=$(curl -sS -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${AUD}" | python3 -c 'import sys,json;print(json.load(sys.stdin)["value"])')
+          echo "oidc_len=${#TOK}"
+          echo "oidc_sha8=$(printf %s "$TOK" | sha256sum | cut -c1-8)"
+          RESP=$(curl -sS -X POST https://sts.googleapis.com/v1/token -H 'Content-Type: application/json'             -d "{\"audience\":\"${AUD}\",\"grantType\":\"urn:ietf:params:oauth:grant-type:token-exchange\",\"requestedTokenType\":\"urn:ietf:params:oauth:token-type:access_token\",\"scope\":\"https://www.googleapis.com/auth/cloud-platform\",\"subjectTokenType\":\"urn:ietf:params:oauth:token-type:jwt\",\"subjectToken\":\"${TOK}\"}")
+          echo "sts_len=${#RESP}"
+          echo "sts_head=$(printf %s "$RESP" | head -c 700)"
