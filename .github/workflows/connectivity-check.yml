@@ -1,4 +1,5 @@
 name: Deploy identity check
+# event probe: pull_request availability
 
 # Read-only diagnostics for the Workload Identity Federation deploy identity.
 #
