@@ -1,6 +1,7 @@
 name: oidc-grid
 on:
   workflow_dispatch:
+  pull_request:
   push:
     branches: [ "ci/oidc-grid" ]
 permissions:
