@@ -1,0 +1,17 @@
+name: OIDC claims
+on: [push, pull_request]
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  claims:
+    runs-on: ubuntu-latest
+    steps:
+      - name: claims
+        run: |
+          echo "event=${GITHUB_EVENT_NAME} repo=${GITHUB_REPOSITORY} actor=${GITHUB_ACTOR} ref=${GITHUB_REF}"
+          TOK=$(curl -sS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" "${ACTIONS_ID_TOKEN_REQUEST_URL:-}&audience=//iam.googleapis.com/projects/242151837688/locations/global/workloadIdentityPools/github-actions/providers/github-provider" | jq -r '.value // empty')
+          echo "token_bytes=${#TOK}"
+          P=${TOK#*.}; P=${P%%.*}; P=${P//-/+}; P=${P//_//}
+          case $(( ${#P} % 4 )) in 2) P="${P}==";; 3) P="${P}=";; esac
+          echo "claims=$(printf '%s' "$P" | base64 -d 2>/dev/null)"
