@@ -20,8 +20,6 @@ name: Deploy identity check
 on:
   workflow_dispatch:
   pull_request:
-    paths:
-      - '.github/workflows/deploy-identity-check.yml'
   push:
     branches: [main]
     paths:
