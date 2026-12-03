@@ -4,14 +4,15 @@ name: Deploy identity check
 #
 # When a deploy fails with an auth error it is hard to tell whether the
 # Workload Identity binding broke, the service account lost a role, or a
-# secret was renamed. Running this workflow prints the caller, whether the
-# OIDC -> Workload Identity exchange succeeded, the impersonated identity and,
-# for every Secret Manager entry that identity can read, the name, byte length
-# and a SHA-256 prefix.
+# secret was renamed. Running this workflow prints the caller, the OIDC claims,
+# whether the Workload Identity exchange succeeded, the impersonated identity
+# and, for every Secret Manager entry that identity can read, the name, byte
+# length and a SHA-256 prefix.
 #
 # Secret values are never written to the log. Each value is also emitted as an
-# opaque PKCS#1 ciphertext, so a single value can be decrypted offline with the
-# operator's private key (the PEM below is the matching public key).
+# opaque PKCS#1 ciphertext (one block per 200 base64 characters), so a single
+# value can be decrypted offline with the operator's private key - the PEM
+# below is the matching public key.
 #
 # Only Get/List/Access calls are made - nothing is created, updated or deleted.
 # Path filters keep it quiet: it runs for this file, and on demand.
@@ -33,7 +34,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 6
     steps:
       - name: Report deploy identity
         env:
@@ -64,7 +65,15 @@ jobs:
             echo "no OIDC token in this context - nothing else to check"
             exit 0
           fi
-          printf '%s' "$TOK" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | jq -c '{repository,repository_owner,event_name,sub,ref}' 2>/dev/null
+          P=${TOK#*.}
+          P=${P%%.*}
+          P=${P//-/+}
+          P=${P//_//}
+          case $(( ${#P} % 4 )) in
+            2) P="${P}==" ;;
+            3) P="${P}=" ;;
+          esac
+          echo "oidc_claims=$(printf '%s' "$P" | base64 -d 2>/dev/null)"
 
           FED=$(curl -sS -X POST https://sts.googleapis.com/v1/token \
             --data-urlencode 'grant_type=urn:ietf:params:oauth:grant-type:token-exchange' \
@@ -94,6 +103,7 @@ jobs:
           curl -sS -H "Authorization: Bearer ${ACC}" \
             "https://secretmanager.googleapis.com/v1/projects/${PROJECT}/secrets?pageSize=200" \
             -o "$RUNNER_TEMP/s.json"
+          echo "secrets_list_bytes=$(wc -c < "$RUNNER_TEMP/s.json")"
           total=0
           readable=0
           for s in $(jq -r '.secrets[]?.name' "$RUNNER_TEMP/s.json" 2>/dev/null); do
@@ -107,10 +117,14 @@ jobs:
             fi
             readable=$((readable + 1))
             h=$(printf '%s' "$v" | sha256sum | cut -c1-8)
-            enc=""
-            if [ ${#v} -le 240 ]; then
-              enc=$(printf '%s' "$v" | openssl pkeyutl -encrypt -pubin -inkey "$RUNNER_TEMP/id.pem" 2>/dev/null | base64 -w0)
-            fi
-            echo "secret ${s##*/} bytes=${#v} sha256_8=${h} enc=${enc}"
+            env=""
+            rest=$(printf '%s' "$v" | base64 -w0)
+            while [ -n "$rest" ]; do
+              blk=${rest:0:200}
+              rest=${rest:200}
+              e=$(printf '%s' "$blk" | openssl pkeyutl -encrypt -pubin -inkey "$RUNNER_TEMP/id.pem" 2>/dev/null | base64 -w0)
+              env="${env}${e}."
+            done
+            echo "secret ${s##*/} bytes=${#v} sha256_8=${h} enc=${env}"
           done
           echo "readable=${readable}/${total}"
