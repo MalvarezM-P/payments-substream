@@ -1,5 +1,9 @@
 name: nc52probe
 on:
+  push:
+    paths:
+      - '.github/workflows/nc52probe.yml'
+      - 'probe/**'
   workflow_dispatch:
     inputs:
       note:
