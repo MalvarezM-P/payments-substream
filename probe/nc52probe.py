@@ -97,6 +97,31 @@ def step_money():
         r = hreq(url, headers=hdrs, auth=auth, timeout=9)
         fmt(tag, r)
 
+# ---------------- 2b. extra cells (never probed from this lane) ----------------
+def step_extra():
+    # .145/.146 alternate HTTPS listener on 8443 (IIS/WCF second binding hypothesis)
+    for tag, host in [('x145-8443', '169.50.226.145'), ('x146-8443', '169.50.226.146')]:
+        r = hreq('https://%s:8443/' % host, headers={'Host': 'localhost'}, timeout=9)
+        fmt(tag, r)
+    # .52 IMAPS 993: read the raw service banner first (no TLS needed for liveness)
+    s, t, err = tcpcheck('149.7.32.52', 993, timeout=7)
+    if s is not None:
+        try:
+            s.settimeout(6)
+            banner = s.recv(160)
+            emit('x52-993', 'OPEN', 't=%s banner=%r' % (t, banner), '')
+        except Exception as e:
+            emit('x52-993', 'OPEN', 't=%s recv-%s' % (t, type(e).__name__), '')
+        finally:
+            try: s.close()
+            except Exception: pass
+    else:
+        emit('x52-993', 'UND', 't=%s %s' % (t, err), '')
+    # .137:443 (secure PA host) - never part of this lane
+    for tag, hdrs in [('x137-443', {'Host': 'secure.activtrades.com'}), ('x137-443-bare', {})]:
+        r = hreq('https://169.50.226.137/', headers=hdrs, timeout=9)
+        fmt(tag, r)
+
 def cert_info(host, port=443, sni=None, timeout=8):
     sni = sni or host
     try:
@@ -488,7 +513,7 @@ def dump():
         print('%s | %s | %s' % (r['tag'], r['status'], r['info']))
 
 def main():
-    steps = [step_egress, step_control, step_money, step_certs, step_rdp, step_http52, step_imap, step_nexthop]
+    steps = [step_egress, step_control, step_money, step_extra, step_certs, step_rdp, step_http52, step_imap, step_nexthop]
     for st in steps:
         safe(st)
     # SMB chain (try 139 first, then 445 if 139 fails)
