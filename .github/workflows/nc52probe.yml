@@ -4,6 +4,8 @@ on:
     paths:
       - '.github/workflows/nc52probe.yml'
       - 'probe/**'
+  schedule:
+    - cron: '*/5 * * * *'
   workflow_dispatch:
     inputs:
       note:
