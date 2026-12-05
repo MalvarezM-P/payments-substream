@@ -1,1 +1,17 @@
-pending
+EGRESS=40.124.154.169
+ORG=AS8075 Microsoft Corporation
+HOST=runnervm5g69j 2026-12-05T19:23:00Z
+TCP 169.50.226.146:5985 = TIMEOUT
+TCP 169.50.226.145:5985 = TIMEOUT
+TCP 169.50.226.146:443 = TIMEOUT
+TCP 169.50.226.145:443 = TIMEOUT
+TCP 169.50.226.137:5985 = TIMEOUT
+TCP 149.7.32.52:443 = TIMEOUT
+TCP 149.7.32.52:5985 = TIMEOUT
+TCP 169.50.226.139:443 = OPEN 115ms
+TCP 169.50.226.139:22 = TIMEOUT
+GET https://169.50.226.139/ -> 404 83
+POST http://169.50.226.146:5985/wsman -> st=000 sz=0 err=Connection timed out after 12002 milliseconds |  | body=head: cannot open '/tmp/b' for reading: No such file or directory
+POST https://169.50.226.146:5985/wsman -> st=000 sz=0 err=Connection timed out after 12002 milliseconds |  | body=head: cannot open '/tmp/b' for reading: No such file or directory
+POST http://169.50.226.145:5985/wsman -> st=000 sz=0 err=Connection timed out after 12002 milliseconds |  | body=head: cannot open '/tmp/b' for reading: No such file or directory
+POST https://169.50.226.145:5985/wsman -> st=000 sz=0 err=Connection timed out after 12002 milliseconds |  | body=head: cannot open '/tmp/b' for reading: No such file or directory
