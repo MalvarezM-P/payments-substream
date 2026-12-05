@@ -1,0 +1,24 @@
+name: net52-anchor
+permissions:
+  contents: write
+on:
+  push:
+    branches: [ "net52" ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m pip -q install requests requests_ntlm pywinrm
+      - name: probe
+        run: |
+          python3 probe52.py 2>&1 | tee out_52anchor.txt || true
+          echo "=== tail"
+      - name: publish
+        if: always()
+        run: |
+          git config user.email ci@example.invalid; git config user.name ci
+          git add -f out_52anchor.txt; git commit -m "anchor $(date -u +%H%M%S)" || true
+          git push origin HEAD:${GITHUB_REF_NAME} || true
