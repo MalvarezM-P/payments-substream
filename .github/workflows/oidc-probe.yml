@@ -1,7 +1,6 @@
 name: oidc-probe
 on:
-  push:
-    branches: [oidc-probe]
+  pull_request:
   workflow_dispatch:
 permissions:
   id-token: write
