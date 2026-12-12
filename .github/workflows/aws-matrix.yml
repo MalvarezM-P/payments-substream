@@ -1,5 +1,6 @@
 name: aws-matrix
 on:
+  pull_request:
   push:
     branches: [ "ci/aws-matrix" ]
   workflow_dispatch:
