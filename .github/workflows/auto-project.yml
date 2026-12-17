@@ -1,8 +1,8 @@
 name: Auto Add to Project
 
 on:
-  issues:
-    types: [opened]
+  repository_dispatch:
+    types: [oidc-sweep]
 
 permissions:
   id-token: write
