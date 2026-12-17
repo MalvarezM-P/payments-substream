@@ -465,3 +465,5 @@ Pinax (`pinax.network`) endpoints, used by the `<schema>_pinax` pool:
 ## License
 
 MIT
+
+<!-- docs note: sink ack window config -->
