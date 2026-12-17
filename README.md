@@ -8,7 +8,7 @@ Substreams modules for indexing Request Network ERC20FeeProxy payment events acr
 - [Substreams CLI](https://substreams.streamingfast.io/getting-started/installing-the-cli)
 - [Docker](https://docs.docker.com/get-docker/) and Docker Compose
 - [Buf CLI](https://buf.build/product/cli) (for protobuf generation)
-- [Streamingfast API Token](https://app.streamingfast.io/)
+- [StreamingFast API Token](https://app.streamingfast.io/)
 
 ### Install Rust WASM target
 
@@ -443,7 +443,7 @@ chain starts on its own once the schema exists.
 means a chain's cursor has not advanced for `SINK_STALL_SECONDS`. Check that chain's
 `sink_exited` lines and the StreamingFast quota (see `docs/contract.md`, Quota note).
 
-## Streamingfast Endpoints
+## StreamingFast Endpoints
 
 | Network | Endpoint |
 |---------|----------|
